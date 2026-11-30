@@ -1,0 +1,11 @@
+{
+  "_comment": "Controller joint angles (deg, parol6 convention) -> viewer.json joint angles. viewer = sign * (ctrl[ctrl_index] - offset_deg). Offsets start at the controller standby pose so standby renders as the viewer's zero pose. Signs are verified per joint on the real arm (Phase 3).",
+  "joints": [
+    { "viewer": "base_joint",     "ctrl_index": 0, "sign": 1,  "offset_deg": 0 },
+    { "viewer": "shoulder_joint", "ctrl_index": 1, "sign": 1,  "offset_deg": -90 },
+    { "viewer": "elbow_joint",    "ctrl_index": 2, "sign": 1,  "offset_deg": 180 },
+    { "viewer": "wrist_1_joint",  "ctrl_index": 3, "sign": 1,  "offset_deg": 0 },
+    { "viewer": "wrist_2_joint",  "ctrl_index": 4, "sign": 1,  "offset_deg": 0 },
+    { "viewer": "wrist_3_joint",  "ctrl_index": 5, "sign": 1,  "offset_deg": 180 }
+  ]
+}

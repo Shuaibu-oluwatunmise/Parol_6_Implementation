@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+server/test-results.xml
+web/node_modules/
+web/dist/
+web/node_modules/.tmp/
+.pytest_cache/

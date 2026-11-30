@@ -1,0 +1,5 @@
+# Upstream clones; install.ps1 / tasks.ps1 fetch these. Only hmi/ is ours.
+api/
+commander/
+docs/
+robot/

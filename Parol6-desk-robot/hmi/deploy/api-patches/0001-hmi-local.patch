@@ -1,0 +1,69 @@
+diff --git a/parol6/client/async_client.py b/parol6/client/async_client.py
+index d972846..6931cee 100644
+--- a/parol6/client/async_client.py
++++ b/parol6/client/async_client.py
+@@ -467,6 +467,16 @@ class AsyncRobotClient(_RobotClientABC):
+             )
+             self._transport = transport
+             self._protocol = protocol
++            # Windows reports an ICMP "port unreachable" (a ping sent before the
++            # controller is up) as WSAECONNRESET on the connected UDP socket and
++            # the endpoint stays broken afterwards. SIO_UDP_CONNRESET=False turns
++            # that behaviour off. (Local HMI patch.)
++            _sock = transport.get_extra_info("socket")
++            if _sock is not None and hasattr(socket, "SIO_UDP_CONNRESET"):
++                try:
++                    _sock.ioctl(socket.SIO_UDP_CONNRESET, False)
++                except (OSError, AttributeError, NotImplementedError):
++                    pass
+             logger.info(
+                 f"AsyncRobotClient UDP endpoint: remote={self.host}:{self.port}, timeout={self.timeout}, retries={self.retries}"
+             )
+diff --git a/parol6/config.py b/parol6/config.py
+index c29fd3c..e137c33 100644
+--- a/parol6/config.py
++++ b/parol6/config.py
+@@ -609,6 +609,20 @@ IK_SAFETY_MARGINS_RAD: NDArray[np.float64] = np.array(
+     dtype=np.float64,
+ )
+ 
++# -----------------------------------------------------------------------------
++# Hardware E-stop input
++# -----------------------------------------------------------------------------
++# The control board reports its E-stop input in every frame; an open circuit
++# (no E-stop wired) reads as "pressed" and the controller then refuses to
++# enable. Set PAROL6_ESTOP_INPUT=0 on a bench robot without an E-stop switch so
++# the input is ignored. (Local HMI patch; the firmware itself never blocks on it.)
++ESTOP_INPUT_ENABLED: bool = os.getenv("PAROL6_ESTOP_INPUT", "1").strip().lower() in (
++    "1",
++    "true",
++    "yes",
++    "on",
++)
++
+ # -----------------------------------------------------------------------------
+ # Self-collision checking (pinokin CollisionChecker)
+ # -----------------------------------------------------------------------------
+diff --git a/parol6/server/controller.py b/parol6/server/controller.py
+index c00cb56..6b1f390 100644
+--- a/parol6/server/controller.py
++++ b/parol6/server/controller.py
+@@ -78,6 +78,7 @@ from parol6.server.transports.mock_serial_transport import MockSerialTransport
+ from parol6.server.transports.udp_transport import UDPTransport
+ from parol6.config import (
+     TRACE,
++    ESTOP_INPUT_ENABLED,
+     INTERVAL_S,
+     MAX_BACKLOG_COUNT,
+     MAX_POLL_COUNT,
+@@ -407,6 +408,10 @@ class Controller:
+ 
+     def _handle_estop(self, state: ControllerState) -> None:
+         """Phase 2: Handle E-stop activation and recovery."""
++        if not ESTOP_INPUT_ENABLED:
++            # PAROL6_ESTOP_INPUT=0: bench robot without an E-stop switch wired;
++            # the open input must not latch the controller disabled.
++            return
+         if not (
+             self._transport_mgr.is_connected()
+             and self._transport_mgr.first_frame_received
