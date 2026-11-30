@@ -36,10 +36,11 @@ if (-not (Test-Bridge)) {
   }
 }
 
-$edge = @("$env:ProgramFiles(x86)\Microsoft\Edge\Application\msedge.exe",
-          "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$pf86 = ${env:ProgramFiles(x86)}
+$edge = @("$pf86\Microsoft\Edge\Application\msedge.exe",
+          "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+            "$pf86\Google\Chrome\Application\chrome.exe") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 $browser = if ($edge) { $edge } elseif ($chrome) { $chrome } else { $null }
 
 if ($browser) {
@@ -48,12 +49,20 @@ if ($browser) {
   $bargs = @("--user-data-dir=$profile", "--no-first-run", "--disable-features=TranslateUI",
              "--app=$Url", "--window-size=1280,800")
   if ($Kiosk) { $bargs += @("--kiosk", "--start-fullscreen", "--noerrdialogs") }
-  $proc = Start-Process -FilePath $browser -ArgumentList $bargs -PassThru
-  $proc.WaitForExit()
+  Start-Process -FilePath $browser -ArgumentList $bargs | Out-Null
+  # Edge/Chrome hand the window to a background process and the launcher exits at
+  # once, so wait on any browser process that uses our profile folder instead.
+  function Window-Open {
+    $null -ne (Get-CimInstance Win32_Process -Filter "Name='msedge.exe' or Name='chrome.exe'" |
+      Where-Object { $_.CommandLine -like "*$profile*" } | Select-Object -First 1)
+  }
+  $deadline = (Get-Date).AddSeconds(20)
+  while (-not (Window-Open) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+  while (Window-Open) { Start-Sleep -Seconds 2 }
 } else {
+  # no Edge/Chrome found: open the default browser and keep the bridge alive
   Start-Process $Url
-  Write-Host "HMI running at $Url. Press Enter to stop."
-  [void](Read-Host)
+  $KeepRunning = $true
 }
 
 if ($startedHere -and -not $KeepRunning) {
