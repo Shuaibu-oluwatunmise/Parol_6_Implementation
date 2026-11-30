@@ -67,6 +67,18 @@ export interface StateMsg {
   simulator?: boolean
   motion_profile?: string | null
   exec_speed?: { target: number; applied: number; paused: boolean } | null
+  /** feedback for the last pose move, cleared a few seconds after it ends */
+  move?: MoveStatus | null
+}
+
+export interface MoveStatus {
+  seq: number
+  pose_id: string
+  name: string
+  index: number
+  phase: 'planning' | 'executing' | 'done' | 'failed' | 'cancelled'
+  detail: string
+  t: number
 }
 
 export interface Pose {

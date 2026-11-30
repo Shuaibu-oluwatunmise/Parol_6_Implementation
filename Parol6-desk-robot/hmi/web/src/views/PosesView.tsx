@@ -58,10 +58,22 @@ export function PosesView() {
       <div className="list">
         {poses.map((p) => {
           const d = distance(p)
+          const mv = state?.move && state.move.pose_id === p.id ? state.move : null
+          const tag = mv
+            ? mv.phase === 'planning' || mv.phase === 'executing'
+              ? <span className="tag moving">moving…</span>
+              : mv.phase === 'done'
+                ? <span className="tag ok">reached ✓</span>
+                : <span className="tag bad">{mv.phase}</span>
+            : d != null && d < 1
+              ? <span className="tag">here</span>
+              : p.builtin
+                ? <span className="tag">built in</span>
+                : <span />
           return (
             <button key={p.id} className={'item' + (p.id === selectedId ? ' active' : '')} onClick={() => setSelectedId(p.id)}>
               <span className="name">{p.name}</span>
-              {p.builtin ? <span className="tag">built in</span> : d != null && d < 1 ? <span className="tag">here</span> : <span />}
+              {tag}
               <span className="meta">
                 {p.angles.map((a) => a.toFixed(0).padStart(4)).join(' ')}° · {when(p.updated)}
               </span>
@@ -94,9 +106,22 @@ export function PosesView() {
                 )}
               </div>
             </div>
+            {state?.move && state.move.pose_id === selected.id && (
+              <div className={'move-status ' + state.move.phase}>
+                {state.move.phase === 'planning' && 'Planning the move…'}
+                {state.move.phase === 'executing' && 'Moving… the robot will report when it arrives.'}
+                {state.move.phase === 'done' && 'Reached. The controller confirmed the move completed.'}
+                {state.move.phase === 'failed' && `Failed: ${state.move.detail || 'see log'}`}
+                {state.move.phase === 'cancelled' && 'Stopped before reaching the pose.'}
+              </div>
+            )}
             <div className="row between">
               <div className="row">
-                <button className="btn primary" disabled={!canMove} onClick={() => void run('pose.go', { id: selected.id, speed: speed / 100 })}>
+                <button
+                  className="btn primary"
+                  disabled={!canMove || state?.move?.phase === 'planning' || state?.move?.phase === 'executing'}
+                  onClick={() => void run('pose.go', { id: selected.id, speed: speed / 100 })}
+                >
                   Go to pose
                 </button>
                 <div className="chips">

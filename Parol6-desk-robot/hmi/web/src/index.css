@@ -215,6 +215,14 @@ input[type='range'].slider { width: 100%; height: 44px; accent-color: var(--acce
 .poselib .item .name { font-weight: 700; font-size: 1rem; }
 .poselib .item .meta { grid-column: 1 / -1; color: var(--fg-3); font-size: 0.78rem; font-family: var(--mono); }
 .poselib .item .tag { font-size: 0.7rem; color: var(--fg-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+.poselib .item .tag.moving { color: var(--accent); border-color: var(--accent); }
+.poselib .item .tag.ok { color: var(--ok); border-color: var(--ok); }
+.poselib .item .tag.bad { color: var(--danger); border-color: var(--danger); }
+.move-status { padding: 8px 12px; border-radius: 8px; font-size: 0.88rem; background: var(--bg); border: 1px solid var(--line); color: var(--fg-2); }
+.move-status.planning, .move-status.executing { border-color: var(--accent); color: var(--fg); }
+.move-status.done { border-color: var(--ok); color: var(--ok); }
+.move-status.failed { border-color: var(--danger); color: var(--danger); }
+.move-status.cancelled { border-color: var(--warn); color: var(--warn); }
 .poselib .preview { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
 .poselib .preview .viewer { min-height: 0; }
 .poselib .detail { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--bg-2); display: grid; gap: 10px; }

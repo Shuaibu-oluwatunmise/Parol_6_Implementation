@@ -165,6 +165,7 @@ def build_state(buf: Any, meta: dict) -> dict:
         "simulator": bool(buf.simulator_active),
         "motion_profile": buf.motion_profile,
         "exec_speed": meta.get("exec_speed"),
+        "move": meta.get("move"),
     }
 
 

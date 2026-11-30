@@ -87,6 +87,15 @@ export function PoseActions() {
           )}
         </div>
       </div>
+      {state?.move && (
+        <div className={'move-status ' + state.move.phase}>
+          {state.move.phase === 'planning' && `Planning move to "${state.move.name}"…`}
+          {state.move.phase === 'executing' && `Moving to "${state.move.name}"…`}
+          {state.move.phase === 'done' && `Reached "${state.move.name}"`}
+          {state.move.phase === 'failed' && `Move to "${state.move.name}" failed${state.move.detail ? ': ' + state.move.detail : ''}`}
+          {state.move.phase === 'cancelled' && `Move to "${state.move.name}" stopped`}
+        </div>
+      )}
       {saving && !overwrite && (
         <PromptModal
           title="Save current pose"

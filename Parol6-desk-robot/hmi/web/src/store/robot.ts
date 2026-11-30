@@ -44,9 +44,18 @@ export const useRobot = create<RobotStore>((set, get) => ({
       case 'poses':
         set({ poses: msg.items })
         break
-      case 'state':
+      case 'state': {
+        const prev = get().state?.move
+        const cur = msg.move
         set({ state: msg, lastStateAt: performance.now() })
+        // announce the end of a pose move once (same seq, phase changed to terminal)
+        if (cur && (!prev || prev.seq !== cur.seq || prev.phase !== cur.phase)) {
+          if (cur.phase === 'done') get().toast('info', `Reached "${cur.name}"`)
+          else if (cur.phase === 'failed') get().toast('error', `Move to "${cur.name}" failed${cur.detail ? ': ' + cur.detail : ''}`)
+          else if (cur.phase === 'cancelled') get().toast('warning', `Move to "${cur.name}" stopped`)
+        }
         break
+      }
       case 'log': {
         const { type: _t, ...item } = msg
         const log = [...get().log, item as LogItem]

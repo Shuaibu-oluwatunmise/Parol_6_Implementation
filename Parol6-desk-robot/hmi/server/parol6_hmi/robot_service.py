@@ -36,6 +36,7 @@ class RobotService:
         self.log = log or LogRing()
         self.lease = Lease(idle_timeout_s=settings.lease_idle_s)
         self.client: Any = None
+        self.motion: Any = None  # long-timeout, no-retry client for planned moves
         self.latest: Any = None
         self.latest_rx = 0.0
         self.hardware_connected = False
@@ -76,6 +77,11 @@ class RobotService:
         self.client = AsyncRobotClient(
             host=self.settings.robot_host, port=self.settings.robot_port, timeout=1.0
         )
+        # Planned moves are acknowledged only after planning, which can take
+        # seconds; a short timeout with a retry would queue the move twice.
+        self.motion = AsyncRobotClient(
+            host=self.settings.robot_host, port=self.settings.robot_port, timeout=20.0, retries=0
+        )
         if self.settings.serial is None and not self.settings.fake_serial:
             guess = guess_robot_port()
             if guess:
@@ -102,11 +108,12 @@ class RobotService:
                 pass
         self._tasks.clear()
         await self.supervisor.stop()
-        if self.client is not None:
-            try:
-                await self.client.close()
-            except Exception:  # pragma: no cover
-                pass
+        for cl in (self.client, self.motion):
+            if cl is not None:
+                try:
+                    await cl.close()
+                except Exception:  # pragma: no cover
+                    pass
 
     # -- state fan-out --------------------------------------------------------
 
@@ -171,6 +178,7 @@ class RobotService:
             "status_age_ms": conn["status_age_ms"],
             "exec_speed": self.exec_speed,
             "estop_ignored": self.settings.ignore_estop,
+            "move": self._move_view(),
         }
         buf = self.latest if not conn["stale"] or self.latest is not None else None
         return build_state(buf, meta)
@@ -227,11 +235,20 @@ class RobotService:
         from parol6.client.async_client import AsyncRobotClient
 
         old = self.client
+        old_motion = self.motion
         self.log.warning("hmi", "robot client not answering; recreating UDP client")
         self.client = AsyncRobotClient(
             host=self.settings.robot_host, port=self.settings.robot_port, timeout=1.0
         )
+        self.motion = AsyncRobotClient(
+            host=self.settings.robot_host, port=self.settings.robot_port, timeout=20.0, retries=0
+        )
         self._ping_fail = 0
+        if old_motion is not None:
+            try:
+                await old_motion.close()
+            except Exception:
+                pass
         if self._status_task is not None:
             self._status_task.cancel()
             try:
@@ -349,6 +366,62 @@ class RobotService:
             raise CommandError("robot_error", f"{msg}. {remedy}".strip())
         return result
 
+    # -- pose move feedback loop ------------------------------------------------
+    # The controller numbers every queued command and reports which one is
+    # executing / completed; wait_command() tells us exactly when ours finished
+    # or why it did not. The result rides along in every state frame as "move".
+
+    move_status: dict | None = None
+    _move_seq = 0
+
+    def _set_move(self, pose: dict, phase: str, detail: str, index: int = -1) -> None:
+        self._move_seq += 1
+        self.move_status = {
+            "seq": self._move_seq,
+            "pose_id": pose["id"],
+            "name": pose["name"],
+            "index": index,
+            "phase": phase,  # planning | executing | done | failed | cancelled
+            "detail": detail,
+            "t": time.time(),
+        }
+
+    def _move_view(self) -> dict | None:
+        m = self.move_status
+        if m is None:
+            return None
+        if m["phase"] in ("done", "failed", "cancelled") and time.time() - m["t"] > 8.0:
+            return None  # terminal results linger for a few seconds, then clear
+        return m
+
+    async def _run_pose_move(self, pose: dict, client: Any, coro) -> None:
+        name = pose["name"]
+        try:
+            index = await self._call(f"go to '{name}'", coro)
+        except CommandError as exc:
+            self._set_move(pose, "failed", exc.message)
+            return
+        if not isinstance(index, int) or index < 0:
+            self._set_move(pose, "failed", "controller did not accept the move")
+            return
+        self._set_move(pose, "executing", "", index)
+        try:
+            ok = await client.wait_command(index, timeout=300.0)
+        except Exception as exc:  # MotionError (cancelled/failed) or ConnectionError
+            text = str(exc)
+            cancelled = "CANCEL" in text.upper() or "cancel" in text.lower()
+            phase = "cancelled" if cancelled else "failed"
+            self._set_move(pose, phase, text.splitlines()[0][:140], index)
+            # warning, not error: the UI already toasts the move result from the state frame
+            self.log.warning("robot", f"move to '{name}' {phase}: {text.splitlines()[0][:140]}")
+            return
+        if ok:
+            self._set_move(pose, "done", "", index)
+            self.log.info("robot", f"reached '{name}'")
+        else:
+            self._set_move(pose, "failed", "no completion report within 5 minutes", index)
+            self.log.warning("robot", f"move to '{name}': no completion report")
+
     async def _background_call(self, name: str, coro) -> None:
         """Run a robot call without blocking the WebSocket reply; errors go to the log."""
         try:
@@ -444,7 +517,7 @@ class RobotService:
             # an enable (reset) first guarantees the homing sequence actually runs.
             await self._call("enable", c.reset())
             return await self._call(
-                "home", c.home(wait=False, calibrate=bool(msg.get("calibrate", False)))
+                "home", (self.motion or c).home(wait=False, calibrate=bool(msg.get("calibrate", False)))
             )
         if ctype in ("rest", "pose.go"):
             self._require_motion_ok()
@@ -461,8 +534,10 @@ class RobotService:
             # Planning can take several seconds on a long move; hand it to the
             # controller in the background and answer at once. Failures are logged
             # by _call and show up in the state's error field.
-            coro = c.move_j([float(a) for a in pose["angles"]], speed=speed, accel=min(0.5, speed + 0.1), wait=False)
-            asyncio.create_task(self._background_call(f"go to '{pose['name']}'", coro))
+            mc = self.motion or c
+            coro = mc.move_j([float(a) for a in pose["angles"]], speed=speed, accel=min(0.5, speed + 0.1), wait=False)
+            self._set_move(pose, "planning", "")
+            asyncio.create_task(self._run_pose_move(pose, mc, coro))
             return {"started": True, "pose": pose["name"]}
         if ctype == "pose.list":
             return {"poses": self.poses.list()}
