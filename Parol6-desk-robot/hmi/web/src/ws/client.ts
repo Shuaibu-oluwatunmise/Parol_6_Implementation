@@ -117,7 +117,7 @@ export class BridgeClient {
   }
 
   /** Command with ack. Rejects with BridgeError. */
-  command<T = unknown>(type: CommandType, payload: Record<string, unknown> = {}, timeoutMs = 8000): Promise<T> {
+  command<T = unknown>(type: CommandType, payload: Record<string, unknown> = {}, timeoutMs = 20000): Promise<T> {
     const id = this.nextId++
     return new Promise<T>((resolve, reject) => {
       if (!this.sendRaw({ type, id, ...payload })) {

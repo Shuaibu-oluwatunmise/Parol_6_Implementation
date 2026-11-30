@@ -3,6 +3,7 @@ import { TabBar } from './components/TabBar'
 import { StatusFooter } from './components/StatusFooter'
 import { Toasts } from './components/Toasts'
 import { OperateView } from './views/OperateView'
+import { PosesView } from './views/PosesView'
 import { LogView } from './views/LogView'
 import { SettingsView } from './views/SettingsView'
 import { useUi } from './store/ui'
@@ -19,6 +20,7 @@ export default function App() {
       <TabBar />
       <main className="main">
         {tab === 'operate' && <OperateView />}
+        {tab === 'poses' && <PosesView />}
         {tab === 'log' && <LogView />}
         {tab === 'settings' && <SettingsView />}
       </main>

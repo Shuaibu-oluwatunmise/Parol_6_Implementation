@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { HelloMsg, LogItem, ServerMsg, StateMsg } from '../ws/protocol'
+import type { HelloMsg, LogItem, Pose, ServerMsg, StateMsg } from '../ws/protocol'
 import { bridge } from '../ws/client'
 
 const MAX_LOG = 400
@@ -14,6 +14,7 @@ interface RobotStore {
   wsConnected: boolean
   hello: HelloMsg | null
   state: StateMsg | null
+  poses: Pose[]
   log: LogItem[]
   toasts: Toast[]
   lastStateAt: number
@@ -30,6 +31,7 @@ export const useRobot = create<RobotStore>((set, get) => ({
   wsConnected: false,
   hello: null,
   state: null,
+  poses: [],
   log: [],
   toasts: [],
   lastStateAt: 0,
@@ -37,7 +39,10 @@ export const useRobot = create<RobotStore>((set, get) => ({
   handle: (msg) => {
     switch (msg.type) {
       case 'hello':
-        set({ hello: msg })
+        set({ hello: msg, poses: msg.poses ?? get().poses })
+        break
+      case 'poses':
+        set({ poses: msg.items })
         break
       case 'state':
         set({ state: msg, lastStateAt: performance.now() })

@@ -41,7 +41,13 @@ def test_build_state_from_status_buffer():
     st = build_state(buf, {"conn": {"stale": False}, "lease": {"holder_id": None, "you": False}, "status_age_ms": 12})
     assert st["type"] == "state"
     assert st["angles"] == [90, -90, 180, 0, 0, 180]
-    assert st["io"] == {"in": [True, False], "out": [True, False], "estop_pressed": False}
+    assert st["io"] == {
+        "in": [True, False],
+        "out": [True, False],
+        "estop_pressed": False,
+        "estop_input": False,
+        "estop_ignored": False,
+    }
     assert st["enable"]["joint"][0] == [True, False]
     assert st["homed"] is False
     assert st["homing"]["joints"] == [False] * 6

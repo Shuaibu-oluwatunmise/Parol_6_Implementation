@@ -2,6 +2,7 @@ import { ArmView } from '../components/ArmView'
 import { CommandBar } from '../components/CommandBar'
 import { JogPadCart, JogPadJoint } from '../components/JogPads'
 import { PoseReadout } from '../components/PoseReadout'
+import { PoseActions } from '../components/PoseActions'
 import { SpeedSlider } from '../components/SpeedSlider'
 import { useRobot } from '../store/robot'
 import { useUi } from '../store/ui'
@@ -55,6 +56,7 @@ export function OperateView() {
         {mode === 'joint' ? <JogPadJoint /> : <JogPadCart />}
         <SpeedSlider />
         <PoseReadout />
+        <PoseActions />
       </aside>
     </div>
   )

@@ -4,6 +4,7 @@ import { useCommand, takeControl } from '../hooks/useCommand'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'operate', label: 'Operate' },
+  { id: 'poses', label: 'Poses' },
   { id: 'log', label: 'Log' },
   { id: 'settings', label: 'Settings' },
 ]

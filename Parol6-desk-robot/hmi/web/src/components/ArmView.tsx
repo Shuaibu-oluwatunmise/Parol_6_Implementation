@@ -15,7 +15,14 @@ import colors from '../config/colors.json'
 const BAKED_PAINT: PaintSeed[] = (colors as unknown as { paint?: PaintSeed[] }).paint ?? []
 const SERVO_PERIOD_MS = 40 // 25 Hz to the bridge
 
-export function ArmView() {
+interface ArmViewProps {
+  /** controller joint angles of a pose to preview as a translucent ghost */
+  ghost?: number[] | null
+  /** show the drag-handle button (Operate) */
+  showHandles?: boolean
+}
+
+export function ArmView({ ghost = null, showHandles = true }: ArmViewProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const viewerRef = useRef<ArmViewer | null>(null)
@@ -119,6 +126,11 @@ export function ArmView() {
   }, [showTcp, ready])
 
   useEffect(() => {
+    if (!ready) return
+    viewerRef.current?.setGhostTarget(ghost)
+  }, [ghost, ready])
+
+  useEffect(() => {
     viewerRef.current?.setTcpMode(tcpMode)
   }, [tcpMode])
   useEffect(() => {
@@ -205,9 +217,11 @@ export function ArmView() {
         </div>
       )}
       <div className="overlay-br">
-        <button className={'icon-btn' + (dragMode ? ' on' : '')} title="Drag handles" onClick={() => setDragMode((v) => !v)}>
-          ✥
-        </button>
+        {showHandles && (
+          <button className={'icon-btn' + (dragMode ? ' on' : '')} title="Drag handles" onClick={() => setDragMode((v) => !v)}>
+            ✥
+          </button>
+        )}
         <button className={'icon-btn' + (showTcp ? ' on' : '')} title="Show frames" onClick={() => setShowTcp((v) => !v)}>
           ⌖
         </button>

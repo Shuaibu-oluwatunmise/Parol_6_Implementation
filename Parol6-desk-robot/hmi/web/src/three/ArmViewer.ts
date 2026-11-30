@@ -141,6 +141,7 @@ export class ArmViewer {
     if (!this.model || !ctrlDeg) return
     const v = toViewerDeg(ctrlDeg, this.jointMap)
     this.lastViewerDeg = v
+    this.ghostLastCtrl = Array.from(ctrlDeg as ArrayLike<number>)
     let changed = false
     v.forEach((deg, i) => {
       if (Math.abs(this.model!.joints[i].deg - deg) > 1e-4) {
@@ -221,6 +222,89 @@ export class ArmViewer {
   resetCamera(): void {
     this.frameCamera()
     this.requestRender()
+  }
+
+  // -- ghost preview of a saved pose ----------------------------------------
+
+  private ghost: ArmModel | null = null
+  private ghostLoading: Promise<ArmModel> | null = null
+  private ghostTarget: number[] | null = null
+  private ghostAnimStart = 0
+  private ghostAnimRaf = 0
+  private ghostLastCtrl: number[] | null = null
+
+  /**
+   * Show a translucent copy of the arm at the given controller angles and
+   * animate a sweep from the live pose to it (the joint-space path a Go would
+   * take). null hides it.
+   */
+  setGhostTarget(ctrlDeg: number[] | null): void {
+    this.ghostTarget = ctrlDeg ? [...ctrlDeg] : null
+    if (!ctrlDeg) {
+      if (this.ghost) this.ghost.root.visible = false
+      if (this.ghostAnimRaf) cancelAnimationFrame(this.ghostAnimRaf)
+      this.ghostAnimRaf = 0
+      this.requestRender()
+      return
+    }
+    void this.ensureGhost().then(() => {
+      if (!this.ghost || !this.ghostTarget) return
+      this.ghost.root.visible = true
+      this.ghostAnimStart = performance.now()
+      if (!this.ghostAnimRaf) this.ghostAnimRaf = requestAnimationFrame((t) => this.ghostStep(t))
+    })
+  }
+
+  private async ensureGhost(): Promise<ArmModel> {
+    if (this.ghost) return this.ghost
+    if (!this.ghostLoading) {
+      this.ghostLoading = loadArmModel(this.modelsBase, fetch, { default: '#3da5ff', links: {}, tool: '#3da5ff' }).then((m) => {
+        m.root.traverse((o) => {
+          const mesh = o as THREE.Mesh
+          if (!mesh.isMesh) return
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+          for (const mat of mats) {
+            const sm = mat as THREE.MeshStandardMaterial
+            sm.transparent = true
+            sm.opacity = 0.42
+            sm.depthWrite = false
+            sm.color.set('#3da5ff')
+            if (sm.emissive) {
+              sm.emissive.set('#1f6fb5')
+              sm.emissiveIntensity = 0.35
+            }
+          }
+          mesh.renderOrder = 2
+        })
+        m.root.rotation.set(0, 0, 0)
+        m.root.visible = false
+        this.scene.add(m.root)
+        this.ghost = m
+        return m
+      })
+    }
+    return this.ghostLoading
+  }
+
+  /** Ping-pong sweep live -> target -> live, 2.4 s per leg, with a hold at each end. */
+  private ghostStep(now: number): void {
+    this.ghostAnimRaf = 0
+    if (!this.ghost || !this.ghostTarget || !this.ghost.root.visible) return
+    const live = this.ghostLastCtrl ?? this.ghostTarget
+    const LEG = 2400, HOLD = 700
+    const period = 2 * (LEG + HOLD)
+    const t = (now - this.ghostAnimStart) % period
+    let u: number
+    if (t < LEG) u = t / LEG
+    else if (t < LEG + HOLD) u = 1
+    else if (t < 2 * LEG + HOLD) u = 1 - (t - LEG - HOLD) / LEG
+    else u = 0
+    const s = u * u * (3 - 2 * u) // smoothstep
+    const ctrl = live.map((a, i) => a + (this.ghostTarget![i] - a) * s)
+    const v = toViewerDeg(ctrl, this.jointMap)
+    v.forEach((deg, i) => setJointDeg(this.ghost!, i, deg))
+    this.requestRender()
+    this.ghostAnimRaf = requestAnimationFrame((tt) => this.ghostStep(tt))
   }
 
   // -- drag handles ----------------------------------------------------------

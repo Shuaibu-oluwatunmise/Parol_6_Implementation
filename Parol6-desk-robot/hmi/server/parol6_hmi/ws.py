@@ -66,8 +66,12 @@ async def ws_endpoint(ws: WebSocket) -> None:
     def on_log(item: dict) -> None:
         conn.send({"type": "log", **item})
 
+    def on_poses(items: list) -> None:
+        conn.send({"type": "poses", "items": items})
+
     service.subscribe(on_state)
     service.log.subscribe(on_log)
+    service.subscribe_poses(on_poses)
     conn.send(service.hello(client_id))
     conn.send({"type": "log_replay", "items": service.log.replay()})
     sender = asyncio.create_task(conn.sender())
@@ -91,6 +95,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
         sender.cancel()
         service.unsubscribe(on_state)
         service.log.unsubscribe(on_log)
+        service.unsubscribe_poses(on_poses)
         if service.lease.holds(client_id):
             await service.jog.halt("client disconnected")
             service.lease.release(client_id)

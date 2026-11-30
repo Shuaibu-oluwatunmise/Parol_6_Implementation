@@ -1,6 +1,7 @@
 import { useRobot } from '../store/robot'
 import { useCommand } from '../hooks/useCommand'
 
+/** Enable / Disable, plus Clear error when the controller reports one. */
 export function CommandBar() {
   const state = useRobot((s) => s.state)
   const { run, busy } = useCommand()
@@ -8,9 +9,8 @@ export function CommandBar() {
   const control = !!state?.lease.you
   const enabled = !!state?.enabled
   const estop = !!state?.io?.estop_pressed
-  const homing = !!state?.homing?.active
   return (
-    <div className="cmdbar four">
+    <div className="cmdbar two">
       <button
         className={'btn' + (enabled ? '' : ' ok')}
         disabled={!live || !control || estop || busy != null}
@@ -21,22 +21,6 @@ export function CommandBar() {
       </button>
       <button className="btn warn" disabled={!live || !control || !enabled || busy != null} onClick={() => void run('disable')}>
         Disable
-      </button>
-      <button
-        className="btn primary"
-        disabled={!live || !control || !enabled || estop || homing || busy != null}
-        onClick={() => void run('home')}
-        title="Reference all joints. Keep the workspace clear."
-      >
-        {homing ? 'Homing…' : 'Home'}
-      </button>
-      <button
-        className="btn"
-        disabled={!live || !control || !enabled || estop || homing || !state?.homed || busy != null}
-        onClick={() => void run('rest')}
-        title="Move to the rest (park) pose now"
-      >
-        Rest
       </button>
       {state?.error && (
         <button className="btn wide" disabled={!live || !control || busy != null} onClick={() => void run('clear_error')}>

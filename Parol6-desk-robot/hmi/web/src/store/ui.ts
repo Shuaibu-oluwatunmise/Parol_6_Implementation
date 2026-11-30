@@ -1,18 +1,20 @@
 import { create } from 'zustand'
 import type { Frame, JogMode } from '../ws/protocol'
 
-export type Tab = 'operate' | 'log' | 'settings'
+export type Tab = 'operate' | 'poses' | 'log' | 'settings'
 
 interface UiStore {
   tab: Tab
   jogMode: JogMode
   frame: Frame
   speedPct: number
+  poseSpeedPct: number
   uiScale: number
   setTab: (t: Tab) => void
   setJogMode: (m: JogMode) => void
   setFrame: (f: Frame) => void
   setSpeedPct: (v: number) => void
+  setPoseSpeedPct: (v: number) => void
   setUiScale: (v: number) => void
 }
 
@@ -38,6 +40,7 @@ export const useUi = create<UiStore>((set) => ({
   jogMode: 'joint',
   frame: load<Frame>('hmi.frame', 'TRF'),
   speedPct: load<number>('hmi.speed', 25),
+  poseSpeedPct: load<number>('hmi.poseSpeed', 25),
   uiScale: load<number>('hmi.scale', 1),
   setTab: (tab) => set({ tab }),
   setJogMode: (jogMode) => set({ jogMode }),
@@ -49,6 +52,11 @@ export const useUi = create<UiStore>((set) => ({
     const speedPct = Math.max(5, Math.min(100, Math.round(v)))
     save('hmi.speed', speedPct)
     set({ speedPct })
+  },
+  setPoseSpeedPct: (v) => {
+    const poseSpeedPct = Math.max(5, Math.min(100, Math.round(v)))
+    save('hmi.poseSpeed', poseSpeedPct)
+    set({ poseSpeedPct })
   },
   setUiScale: (v) => {
     save('hmi.scale', v)

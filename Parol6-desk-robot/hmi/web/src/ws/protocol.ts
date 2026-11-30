@@ -69,6 +69,19 @@ export interface StateMsg {
   exec_speed?: { target: number; applied: number; paused: boolean } | null
 }
 
+export interface Pose {
+  id: string
+  name: string
+  angles: number[]
+  xyz: number[] | null
+  rpy: number[] | null
+  created: number
+  updated: number
+  builtin: boolean
+}
+
+export interface PosesMsg { type: 'poses'; items: Pose[] }
+
 export interface ToolDef {
   key: string
   label: string
@@ -100,6 +113,7 @@ export interface HelloMsg {
   }
   models_base: string
   lease: LeaseView
+  poses?: Pose[]
 }
 
 export interface LogItem {
@@ -117,7 +131,7 @@ export interface ErrorMsg { type: 'error'; id: number | null; code: string; mess
 export type LeaseMsg = { type: 'lease'; reason?: string | null } & LeaseView
 export interface PongMsg { type: 'pong'; id?: number; t?: number }
 
-export type ServerMsg = HelloMsg | StateMsg | LogMsg | LogReplayMsg | AckMsg | ErrorMsg | LeaseMsg | PongMsg
+export type ServerMsg = HelloMsg | StateMsg | LogMsg | LogReplayMsg | AckMsg | ErrorMsg | LeaseMsg | PongMsg | PosesMsg
 
 export type JogMode = 'joint' | 'cart'
 export type Frame = 'WRF' | 'TRF'
@@ -131,6 +145,7 @@ export type CommandType =
   | 'jog.stop' | 'stop' | 'estop' | 'enable' | 'disable' | 'clear_error' | 'home' | 'rest'
   | 'pause' | 'resume' | 'set_speed' | 'io.write' | 'tool.select' | 'tool.action'
   | 'hw.connect' | 'hw.ports' | 'controller.restart' | 'ping'
+  | 'pose.list' | 'pose.save' | 'pose.update' | 'pose.rename' | 'pose.delete' | 'pose.go'
 
 export const AXES = ['X', 'Y', 'Z', 'RX', 'RY', 'RZ'] as const
 export const JOINT_NAMES = ['J1 Base', 'J2 Shoulder', 'J3 Elbow', 'J4 Wrist 1', 'J5 Wrist 2', 'J6 Wrist 3']

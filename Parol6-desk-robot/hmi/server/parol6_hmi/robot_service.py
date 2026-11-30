@@ -12,6 +12,7 @@ from typing import Any, Callable
 from .jog import JogSession
 from .lease import Lease
 from .log_ring import LogRing
+from .poses import PoseStore
 from .serial_ports import guess_robot_port, list_ports
 from .settings import Settings
 from .state_model import build_state, robot_constants
@@ -44,9 +45,11 @@ class RobotService:
         self.parol6_version = "?"
         self.proto_version: int | None = None
         self._state_listeners: list[Callable[[dict], None]] = []
+        self._pose_listeners: list[Callable[[list[dict]], None]] = []
         self._tasks: list[asyncio.Task] = []
         self._status_task: asyncio.Task | None = None
         self._ping_fail = 0
+        self.poses = PoseStore(rest_pose=settings.rest_pose_deg())
         self.supervisor = Supervisor(settings, self._ping_ok, self.log)
         self.jog = JogSession(
             lambda: self.client if self.controller_alive else None,
@@ -114,6 +117,38 @@ class RobotService:
         if cb in self._state_listeners:
             self._state_listeners.remove(cb)
 
+    def subscribe_poses(self, cb: Callable[[list[dict]], None]) -> None:
+        self._pose_listeners.append(cb)
+
+    def unsubscribe_poses(self, cb: Callable[[list[dict]], None]) -> None:
+        if cb in self._pose_listeners:
+            self._pose_listeners.remove(cb)
+
+    def _poses_changed(self) -> None:
+        items = self.poses.list()
+        for cb in list(self._pose_listeners):
+            try:
+                cb(items)
+            except Exception:  # pragma: no cover
+                logger.exception("pose listener failed")
+
+    def _current_pose_snapshot(self) -> tuple[list[float], list[float] | None, list[float] | None]:
+        buf = self.latest
+        if buf is None:
+            raise CommandError("no_status", "no robot status yet")
+        if not buf.homed:
+            raise CommandError("not_homed", "home the robot before saving a pose")
+        from .state_model import matrix16_to_xyz_rpy
+
+        angles = [round(float(a), 3) for a in buf.angles]
+        try:
+            xyz, rpy = matrix16_to_xyz_rpy(buf.pose)
+            xyz = [round(v, 2) for v in xyz]
+            rpy = [round(v, 2) for v in rpy]
+        except Exception:
+            xyz, rpy = None, None
+        return angles, xyz, rpy
+
     def conn_view(self) -> dict:
         age = (time.monotonic() - self.latest_rx) if self.latest_rx else None
         v = self.supervisor.view()
@@ -153,6 +188,7 @@ class RobotService:
             "config": {**self.settings.public(), **self.constants},
             "models_base": "/models/",
             "lease": self.lease.view(client_id),
+            "poses": self.poses.list(),
         }
 
     def _masks(self) -> dict | None:
@@ -313,6 +349,15 @@ class RobotService:
             raise CommandError("robot_error", f"{msg}. {remedy}".strip())
         return result
 
+    async def _background_call(self, name: str, coro) -> None:
+        """Run a robot call without blocking the WebSocket reply; errors go to the log."""
+        try:
+            await self._call(name, coro)
+        except CommandError:
+            pass  # already logged by _call
+        except Exception as exc:  # pragma: no cover
+            self.log.error("robot", f"{name} failed: {exc}")
+
     async def jog_update(self, client_id: str, mode: str, frame: str, vec: list[float]) -> None:
         self._require_client()
         self._require_lease(client_id)
@@ -401,17 +446,70 @@ class RobotService:
             return await self._call(
                 "home", c.home(wait=False, calibrate=bool(msg.get("calibrate", False)))
             )
-        if ctype == "rest":
+        if ctype in ("rest", "pose.go"):
             self._require_motion_ok()
             if self.latest is not None and not self.latest.homed:
-                raise CommandError("not_homed", "home the robot before Rest")
-            await self.jog.halt("rest")
-            pose = self.settings.rest_pose_deg()
-            self.log.info("robot", f"rest -> {pose}")
-            return await self._call(
-                "rest",
-                c.move_j(pose, speed=self.settings.rest_speed, accel=0.3, wait=False),
-            )
+                raise CommandError("not_homed", "home the robot before moving to a pose")
+            pose_id = "rest" if ctype == "rest" else str(msg.get("id", ""))
+            pose = self.poses.get(pose_id)
+            if not pose:
+                raise CommandError("bad_request", "unknown pose")
+            speed = float(msg.get("speed", self.settings.rest_speed))
+            speed = max(0.05, min(1.0, speed))
+            await self.jog.halt("pose move")
+            self.log.info("robot", f"go to pose '{pose['name']}' at {int(speed * 100)}%")
+            # Planning can take several seconds on a long move; hand it to the
+            # controller in the background and answer at once. Failures are logged
+            # by _call and show up in the state's error field.
+            coro = c.move_j([float(a) for a in pose["angles"]], speed=speed, accel=min(0.5, speed + 0.1), wait=False)
+            asyncio.create_task(self._background_call(f"go to '{pose['name']}'", coro))
+            return {"started": True, "pose": pose["name"]}
+        if ctype == "pose.list":
+            return {"poses": self.poses.list()}
+        if ctype == "pose.save":
+            angles, xyz, rpy = self._current_pose_snapshot()
+            try:
+                pose = self.poses.add(str(msg.get("name", "")), angles, xyz, rpy, overwrite=bool(msg.get("overwrite")))
+            except FileExistsError as exc:
+                raise CommandError("exists", f"a pose named '{exc}' already exists") from exc
+            except ValueError as exc:
+                raise CommandError("bad_request", str(exc)) from exc
+            self.log.info("poses", f"saved pose '{pose['name']}'")
+            self._poses_changed()
+            return {"pose": pose}
+        if ctype == "pose.update":
+            angles, xyz, rpy = self._current_pose_snapshot()
+            try:
+                pose = self.poses.update(str(msg.get("id", "")), angles, xyz, rpy)
+            except KeyError as exc:
+                raise CommandError("bad_request", "unknown pose") from exc
+            self.log.info("poses", f"updated pose '{pose['name']}' to the current position")
+            self._poses_changed()
+            return {"pose": pose}
+        if ctype == "pose.rename":
+            try:
+                pose = self.poses.rename(str(msg.get("id", "")), str(msg.get("name", "")))
+            except KeyError as exc:
+                raise CommandError("bad_request", "unknown pose") from exc
+            except PermissionError as exc:
+                raise CommandError("bad_request", str(exc)) from exc
+            except FileExistsError as exc:
+                raise CommandError("exists", f"a pose named '{exc}' already exists") from exc
+            except ValueError as exc:
+                raise CommandError("bad_request", str(exc)) from exc
+            self._poses_changed()
+            return {"pose": pose}
+        if ctype == "pose.delete":
+            try:
+                name = (self.poses.get(str(msg.get("id", ""))) or {}).get("name", "?")
+                self.poses.delete(str(msg.get("id", "")))
+            except KeyError as exc:
+                raise CommandError("bad_request", "unknown pose") from exc
+            except PermissionError as exc:
+                raise CommandError("bad_request", str(exc)) from exc
+            self.log.info("poses", f"deleted pose '{name}'")
+            self._poses_changed()
+            return {"deleted": True}
         if ctype == "pause":
             return await self._call("pause", c.pause())
         if ctype == "resume":
