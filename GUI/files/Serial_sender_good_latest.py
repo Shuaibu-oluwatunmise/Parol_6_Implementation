@@ -15,8 +15,11 @@ import platform
 import os
 import re
 import math
+import ESP32_COM
+import threading
 from roboticstoolbox import trapezoidal
 from roboticstoolbox import quintic
+#from arduinoCOM import send_command
 from spatialmath.base.argcheck import (
     isvector,
     getvector,
@@ -25,7 +28,12 @@ from spatialmath.base.argcheck import (
     isscalar,
 )
 
-
+# if clean_string[Program_step] == 'Servo()':
+#     command_value = int(clean_string[Program_step][6:-1])
+#     ESP32_COM.set_servo_position(command_value)
+#     logging.debug(f'Log: servo:{command_value}')
+#     Program_step = Program_step + 1
+# ESP32_COM.set_servo_position(135)
 
 my_os = platform.system()
 if my_os == "Windows":
@@ -41,8 +49,9 @@ logging.basicConfig(level = logging.DEBUG,
     datefmt='%H:%M:%S'
 )
 
+
 if my_os == "Windows": 
-    STARTING_PORT = 8 # COM3
+    STARTING_PORT = 3 # COM8
 else:   
     STARTING_PORT = 0
 # if using linux this will add /dev/ttyACM + 0 ---> /dev/ttyACM0
@@ -124,6 +133,10 @@ interval_test = 0
 Program_length = 0
 Program_step = 0
 
+#arduino code
+# def send_command(command):
+#     ard_ser.write(command.encode())
+
 Robot_mode = "Dummy"
 # Task for sending data every x ms and performing all calculations, kinematics GUI control logic...
 def Task1(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,InOut_out,Timeout_out,Gripper_data_out,
@@ -134,13 +147,18 @@ def Task1(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,In
     cnt = 0
 
     while timer.elapsed_time < 110000:
-
         if ser.is_open == True:
             logging.debug("Task 1 alive")
             logging.debug("Data that PC will send to the robot is: ")
             #s = Pack_data_test() 
             # This function packs data that we will send to the robot
+        
             s = Pack_data(Position_out,Speed_out,Command_out,Affected_joint_out,InOut_out,Timeout_out,Gripper_data_out)
+            
+            # Make sure if sending calib to gripper to send it only once
+            if(Gripper_data_out[4] == 1 or Gripper_data_out[4] == 2):
+                Gripper_data_out[4] = 0
+
             logging.debug(s)
             logging.debug("END of data sent to the ROBOT")
             len_ = len(s)
@@ -484,7 +502,7 @@ def Task1(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,In
 
                     # Check if first and last commands are valid
                 Robot_mode = "Program"
-
+                
                 if error_state == 0:
                     if Program_step < program_len:
 
@@ -581,8 +599,13 @@ def Task1(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,In
                                 error_state = 1
                                 Buttons[7] = 0
                                 shared_string.value = b'Error: Invalid Output() command'
-
-                            
+                        
+                        elif clean_string[Program_step] == 'Servo()':
+                            command_value = int(extract_content_from_command(clean_string_commands[Program_step]))
+                            ESP32_COM.set_servo_position(command_value)
+                            logging.debug(f'Log: servo:{command_value}')
+                            Program_step = Program_step + 1
+                        
                         # Loop command
                         elif clean_string[Program_step] == 'Loop()':
                             logging.debug('Log: Loop() command')
@@ -1258,9 +1281,6 @@ def Task1(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,In
                                 Program_step = Program_step + 1
 
 
-
-
-
                         # Move in cartesian space command
                         elif clean_string[Program_step] == 'MoveCart()':
                             # This code will execute once per command call
@@ -1779,6 +1799,42 @@ def Task1(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,In
                             Program_step = 1
                             Robot_mode = "Dummy"
                             Buttons[7] = 0
+
+
+                         # Gripper command
+                        elif clean_string[Program_step] == 'Gripper()':
+
+                            pattern = r'Gripper\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)'
+                            match = re.match(pattern, clean_string_commands[Program_step])
+                            if match:
+
+                                match_1 = int(match.group(1))
+                                match_2 = int(match.group(2))
+                                match_3 = int(match.group(3))
+                                if(match_1>= 0 and match_1<=255 and match_2>= 0 and match_2<=255 and match_3>= 100 and match_3<=1000):
+                                    shared_string.value = b'Log: Gripper() command'
+                                    Gripper_data_out[0] = match_1
+                                    Gripper_data_out[1] = match_2
+                                    Gripper_data_out[2] = match_3
+                                else: 
+                                    shared_string.value = b'Log: Error: Gripper() invalid input value'
+                            else:
+                                shared_string.value = b'Log: Error: Gripper() command'
+
+
+                            logging.debug('Log: Gripper() command')
+                            Program_step = Program_step + 1
+                            #Robot_mode = "Dummy"
+                            #Buttons[7] = 0
+
+                        # Gripper_cal command
+                        elif clean_string[Program_step] == 'Gripper_cal()':
+                            logging.debug('Log: Gripper_cal() command')
+                            shared_string.value = b'Log: Gripper calibration command'
+                            Gripper_data_out[4] = 1
+                            Program_step = Program_step + 1
+                            #Robot_mode = "Dummy"
+                            #Buttons[7] = 0
                            
                         
                 
@@ -1918,7 +1974,7 @@ def Task3(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,In
         print(bytes([b[0]]))
         print(bytes([b[1]]))
         print(bytes([b[2]]))
-        print("fuesd")
+        print("fused")
         c = Fuse_3_bytes(b)
         print(c)
         d = Fuse_bitfield_2_bytearray(a)
@@ -2607,6 +2663,7 @@ if __name__ == '__main__':
 
     try:
         ser.close()
+        #ard_ser.close()
     except:
         None
 
@@ -2621,7 +2678,7 @@ if __name__ == '__main__':
     InOut_out = multiprocessing.Array("i",[0,0,0,0,0,0,0,0], lock=False) #IN1,IN2,OUT1,OUT2,ESTOP
     Timeout_out = multiprocessing.Value('i',0) 
     #Positon,speed,current,command,mode,ID
-    Gripper_data_out = multiprocessing.Array("i",[1,1,1,1,1,1], lock=False)
+    Gripper_data_out = multiprocessing.Array("i",[1,1,1,1,0,0], lock=False)
 
     # Data sent from robot to PC
     Position_in = multiprocessing.Array("i",[31,32,33,34,35,36], lock=False) 
@@ -2676,21 +2733,30 @@ if __name__ == '__main__':
 
     process3 = multiprocessing.Process(target=SIMULATOR_process,args =[Position_out,Position_in,Position_Sim,Buttons])
 
+    # angle = input("Enter angle for servo (0, 90, 180): ")
 
+    # # Send command to Arduino to control servo
+    # send_command(angle)
+
+    # # Send message to Arduino to display on LCD
+    # message = input("Enter message to display on LCD: ")
+    # ard_ser.write(message.encode())
+
+    # Wait for a moment before repeating
+    time.sleep(1)
     process1.start()
     time.sleep(1)
     process2.start()
     time.sleep(1)
     process3.start()
+
     process1.join()
     process2.join()
     process3.join()
 
+
     process1.terminate()
     process2.terminate()
     process3.terminate()
-
-
-
 
 

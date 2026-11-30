@@ -16,16 +16,20 @@ from tkinter import ttk
 from tkinter.messagebox import showinfo
 from tkinter import messagebox
 import random
+from robodk_topar6 import convert_robodk_to_parol6
 import multiprocessing
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 import matplotlib.animation as animation
+import speech_recognition as sr
+import threading
 #from visual_kinematics.RobotSerial import *
 import numpy as np
 from math import pi
 import PAROL6_ROBOT 
 from datetime import datetime
 import re
-
+import random_movement
+speech_active = False
 logging.basicConfig(level = logging.DEBUG,
     format='%(asctime)s.%(msecs)03d %(levelname)s:\t%(message)s',
     datefmt='%H:%M:%S'
@@ -90,7 +94,7 @@ padx_top_bot = 20
 def GUI(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,InOut_out,Timeout_out,Gripper_data_out,
          Position_in,Speed_in,Homed_in,InOut_in,Temperature_error_in,Position_error_in,Timeout_error,Timing_data_in,
          XTR_data,Gripper_data_in,
-        Joint_jog_buttons,Cart_jog_buttons,Jog_control,General_data,Buttons):
+        Joint_jog_buttons,Cart_jog_buttons,Jog_control,General_data,Buttons,):
     
 
 
@@ -726,7 +730,7 @@ def GUI(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,InOu
 
         app.textbox_program.bind("<KeyRelease>", highlight_words_program)
 
-
+    
     def start_stop_frame():
         app.start_stop_frame = customtkinter.CTkFrame(app,height = 30, corner_radius=0, )
         app.start_stop_frame.grid(row=2, column=1, columnspan=2, padx=(5,0), pady=5, sticky="nsew")
@@ -748,6 +752,12 @@ def GUI(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,InOu
 
         app.open = customtkinter.CTkButton(app.start_stop_frame,text="Open",width= 35, font = customtkinter.CTkFont(size=15, family='TkDefaultFont'),command = open_txt)
         app.open.grid(row=0, column=4, padx=2,pady = 5,sticky="w")
+
+        app.Random = customtkinter.CTkButton(app.start_stop_frame,text="Random",width= 35, font = customtkinter.CTkFont(size=15, family='TkDefaultFont'),command = random_move)
+        app.Random.grid(row=0, column=6, padx=2,pady = 5,sticky="w")
+
+        app.Speak = customtkinter.CTkButton(app.start_stop_frame,text="Speak",width= 35, font = customtkinter.CTkFont(size=15, family='TkDefaultFont'),command = toggle_speech)
+        app.Speak.grid(row=0, column=7, padx=2,pady = 5,sticky="w")
 
 
     # dodaj slikice kao iz meca studio
@@ -846,11 +856,12 @@ def GUI(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,InOu
         End = app.table.insert(parent = '', index ='end',iid = 5,text="Parent",values="End")
         Loop = app.table.insert(parent = '', index ='end',iid = 6,text="Parent",values="Loop")
         Begin_ = app.table.insert(parent = '', index ='end',iid = 7,text="Parent",values="Begin")
-        Input_var_ = app.table.insert(parent = '', index ='end',iid = 8,text="Parent",values="Input")
-        Output_var_ = app.table.insert(parent = '', index ='end',iid = 9,text="Parent",values="Output")
-        Gripper = app.table.insert(parent = '', index ='end',iid = 10,text="Parent",values="Gripper")
-        Get_data = app.table.insert(parent = '', index ='end',iid = 11,text="Parent",values="Get_data")
-        Timeouts = app.table.insert(parent = '', index ='end',iid = 12,text="Parent",values="Timeouts")
+        Servo = app.table.insert(parent = '', index ='end',iid = 8,text="Parent",values="Servo")
+        Input_var_ = app.table.insert(parent = '', index ='end',iid = 9,text="Parent",values="Input")
+        Output_var_ = app.table.insert(parent = '', index ='end',iid = 10,text="Parent",values="Output")
+        Gripper = app.table.insert(parent = '', index ='end',iid = 11,text="Parent",values="Gripper")
+        Get_data = app.table.insert(parent = '', index ='end',iid = 12,text="Parent",values="Get_data")
+        Timeouts = app.table.insert(parent = '', index ='end',iid = 13,text="Parent",values="Timeouts")
 
         # Joint space commands
         v1 = app.table.insert(Joint_space, index ='end',iid = 100,open = True, text="Child",values="MoveJoint")
@@ -976,6 +987,72 @@ def GUI(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,InOu
         Current_Custom_pose_select = "Custom"
         logging.debug(Current_Custom_pose_select)
 
+    def random_move():
+        logging.debug("Generate rnd joint angles")
+        global Now_open_txt
+        logging.debug(Now_open_txt)
+        app.textbox_program.delete('1.0', tk.END)
+        random_movement.generate_move_joint_commands()
+        Now_open_txt = 'MoveJointCommands.txt'
+        output_path = 'MoveJointCommands.txt'
+        text_file = open(output_path,'r+')
+        temp_var = text_file.read()
+        app.textbox_program.insert(tk.END,temp_var)
+        text_file.close()
+    
+    def perform_joint_action(command):
+        if command == "MoveJoint":
+            app.textbox_program.insert(tk.INSERT, f"{command}({Joint1_value},{Joint2_value},{Joint3_value},{Joint4_value},{Joint5_value},{Joint6_value})\n")
+        elif command == "MovePose" or command == "MoveCart":
+            app.textbox_program.insert(tk.INSERT, f"{command}({x_value},{y_value},{z_value},{Rx_pos},{Ry_pos},{Rz_pos})\n")
+        elif command == "MoveCartRelTRF":
+            app.textbox_program.insert(tk.INSERT, f"{command}(0,0,0,0,0,0)\n")
+        else:
+            app.textbox_program.insert(tk.INSERT, f"{command}()\n")
+
+    def speech_to_text():
+        recognizer = sr.Recognizer()
+        while speech_active:
+            with sr.Microphone() as source:
+                print("Say something!")
+                audio = recognizer.listen(source)
+            
+            try:
+                recognized_text = recognizer.recognize_google(audio)
+                print("You said: " + recognized_text)
+
+                if "begin" in recognized_text.lower():
+                    update_textbox_and_file("Begin()")
+                elif "end" in recognized_text.lower():
+                    update_textbox_and_file("Delay(1)\nEnd()")
+                elif "loop" in recognized_text.lower():
+                    update_textbox_and_file("Delay(1)\nLoop()")
+                elif "joint" in recognized_text.lower():
+                    perform_joint_action("MoveJoint")
+                elif "record position" in recognized_text.lower():
+                    perform_joint_action("MovePose")
+                else:
+                    update_textbox_and_file(f"Delay(1)\n{recognized_text}")
+
+            except sr.UnknownValueError:
+                print("Google Speech Recognition could not understand audio")
+            except sr.RequestError as e:
+                print(f"Could not request results from Google Speech Recognition service; {e}")
+
+    def update_textbox_and_file(text):
+        app.textbox_program.insert(tk.END, text + "\n")
+        with open("recognized_speech_script.txt", "a") as f:
+            f.write(text + "\n")
+
+    def toggle_speech():
+        global speech_active
+        speech_active = not speech_active
+        if speech_active:
+            app.Speak.configure(text="Stop Speaking")
+            threading.Thread(target=speech_to_text).start()
+        else:
+            app.Speak.configure(text="Speak")
+
     # save u neki temp file?
     def open_txt():
 
@@ -986,7 +1063,9 @@ def GUI(shared_string,Position_out,Speed_out,Command_out,Affected_joint_out,InOu
         text_file = filedialog.askopenfilename(initialdir = Image_path + "/Programs",title = "open text file", filetypes= (("Text Files",".txt"),))
         logging.debug(text_file)
         Now_open_txt = text_file
-        text_file = open(text_file,'r+')
+        output_path = 'new.txt'
+        convert_robodk_to_parol6(text_file, output_path)
+        text_file = open(output_path,'r+')
         temp_var = text_file.read()
         app.textbox_program.insert(tk.END,temp_var)
         text_file.close()
@@ -1384,5 +1463,5 @@ if __name__ == "__main__":
          Position_in,Speed_in,Homed_in,InOut_in,Temperature_error_in,Position_error_in,Timeout_error,Timing_data_in,
          XTR_data,Gripper_data_in,
         Joint_jog_buttons,Cart_jog_buttons,Jog_control,General_data,Buttons)
-    
+
 

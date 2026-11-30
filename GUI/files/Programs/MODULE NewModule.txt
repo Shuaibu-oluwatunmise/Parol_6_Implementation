@@ -1,0 +1,93 @@
+MODULE NewModule
+    CONST num half:=0.5;
+    VAR num heightconstant;
+    !***********************************************************
+    !
+    ! Module:  NewModule
+    !
+    ! Description:
+    !   <Insert description here>
+    !
+    ! Author: shuai
+    !
+    ! Version: 1.0
+    !
+    !***********************************************************
+    
+    
+    !***********************************************************
+    !
+    ! Procedure main
+    !
+    !   This is the entry point of your program
+    !
+    !***********************************************************
+    PROC main()
+        !Add your code here
+    ENDPROC
+    
+    PROC CIRCLE(robtarget center, num radius)
+        !Initialisation of points
+        VAR robtarget point1;
+        VAR robtarget point2;
+        VAR robtarget point3;
+        VAR robtarget point4;
+        
+        !Quadrant points definition
+        point1:= offs(center, radius, 0, 0);
+        point2:= offs(center, 0, radius, 0);
+        point3:= offs(center, -radius, 0, 0);
+        point4:= offs(center, 0, -radius, 0);
+        
+        !MoveC command to join all the points
+        MoveC point1,point2,v1000,fine,MyPen\WObj:=wobj0;
+        MoveC point2,point3,v1000,fine,MyPen\WObj:=wobj0;
+        MoveC point3,point4,v1000,fine,MyPen\WObj:=wobj0;
+        MoveC point4,point1,v1000,fine,MyPen\WObj:=wobj0;
+    ENDPROC
+    
+    PROC SQUARE(robtarget center, num side)
+        !Initialisation of corners
+        VAR robtarget origin;
+        VAR robtarget C1;
+        VAR robtarget C2;
+        VAR robtarget C3;
+        
+        !Corner points definition
+        origin:= offs(center, side*half, side*half, 0);
+        C1:= offs(origin, side, 0, 0);
+        C2:= offs(origin, side, side, 0);
+        C3:= offs(origin, 0, side, 0);
+        
+        !MoveL command to join all the point
+        MoveL origin,v1000,fine,MyPen\WObj:=wobj0;
+        MoveL C1,v1000,fine,MyPen\WObj:=wobj0;
+        MoveL C2,v1000,fine,MyPen\WObj:=wobj0;
+        MoveL C3,v1000,fine,MyPen\WObj:=wobj0;
+        MoveL origin,v1000,fine,MyPen\WObj:=wobj0;
+    ENDPROC
+    
+    PROC EQUILTRIANGLE(robtarget center, num side)
+        !Initialisation of corners
+        VAR robtarget p1;
+        VAR robtarget p2;
+        VAR robtarget p3;
+        
+        !Height constant to get the height of the triangle
+        heightconstant:= Sqrt(3)/4;
+        
+        !Corners definition
+        p1:=offs(center, side*heightconstant, 0, 0);
+        p2:=offs(center, -side*heightconstant, side*heightconstant, 0);
+        p3:=offs(center, -side*heightconstant, -side*heightconstant, 0);
+        
+        !MoveL commands to join all the points
+        MoveL p1,v1000,fine,MyPen\WObj:=wobj0;
+        MoveL p2,v1000,fine,MyPen\WObj:=wobj0;
+        MoveL p3,v1000,fine,MyPen\WObj:=wobj0;
+        MoveL p1,v1000,fine,MyPen\WObj:=wobj0;
+    ENDPROC
+        
+        
+        
+ENDMODULE

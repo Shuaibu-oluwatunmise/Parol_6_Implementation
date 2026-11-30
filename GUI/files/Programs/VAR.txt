@@ -1,0 +1,107 @@
+VAR
+    Step : INT := 0;
+    Timer_1s : TON;
+    Timer_2s : TON;
+    RepeatCounter : INT := 0;
+    SubCounter1 : INT := 0;
+    SubCounter2 : INT := 0;
+    SubCounter3 : INT := 0;
+    L, M1, M2, M3 : BOOL;
+    A_Extend, A_Retract, B_Extend, B_Retract : BOOL;
+    A_Extended, A_Retracted, B_Extended, B_Retracted : BOOL;
+END_VAR
+
+IF StartSeq THEN
+    CASE Step OF
+	0: 
+		Timer_2s(IN:=TRUE, PT:=T#2S);
+    		IF Timer_2s.Q THEN 
+			Timer_2s(IN:=FALSE); 
+			Step:=1; 
+		END_IF;
+    	1: 
+		L:=TRUE; Step:=2;
+    	2: 
+		M1:=TRUE; Step:=3;
+   	3: 
+		CASE SubCounter1 OF
+			0:
+
+            		3: 
+				A_Extend:=TRUE; 
+				IF A_Extended THEN 
+					Step:=4; 
+				END_IF;
+            		4: 
+				A_Retract:=TRUE;
+				IF A_Retracted THEN 
+					Step:=5; 
+				END_IF;
+            		5: 
+				B_Extend:=TRUE; 
+				IF B_Extended THEN 
+					Step:=6; 
+				END_IF;
+            6: B_Retract:=TRUE; IF B_Retracted THEN Step:=7; END_IF;
+            SubCounter1:=SubCounter1+1; Step:=3;
+        1:
+            7: A_Extend:=TRUE; IF A_Extended THEN Step:=8; END_IF;
+            8: A_Retract:=TRUE; IF A_Retracted THEN Step:=9; END_IF;
+            9: B_Extend:=TRUE; IF B_Extended THEN Step:=10; END_IF;
+            10: B_Retract:=TRUE; IF B_Retracted THEN Step:=11; END_IF;
+            SubCounter1:=SubCounter1+1; Step:=3;
+        ELSE SubCounter1:=0; Step:=4; END_CASE;
+    12: M1:=FALSE; Step:=13;
+    13: Timer_2s(IN:=TRUE, PT:=T#2S);
+    IF Timer_2s.Q THEN Timer_2s(IN:=FALSE); Step:=14; END_IF;
+    14: M2:=TRUE; Step:=15;
+    15: CASE SubCounter1 OF
+        0:
+            15: A_Retract:=TRUE B_Extend:=TRUE; IF A_Retracted AND B_Extended THEN Step:=16; END_IF;
+            16: A_Extend:=TRUE B_Retract:=TRUE; IF A_Extended AND B_Retracted THEN Step:=17; END_IF;
+            SubCounter1:=SubCounter1+1; Step:=15;
+        1:
+            17: A_Retract:=TRUE B_Extend:=TRUE; IF A_Retracted AND B_Extended THEN Step:=18; END_IF;
+            18: A_Extend:=TRUE B_Retract:=TRUE; IF A_Extended AND B_Retracted THEN Step:=19; END_IF;
+            SubCounter1:=SubCounter1+1; Step:=15;
+        2:
+            19: A_Retract:=TRUE B_Extend:=TRUE; IF A_Retracted AND B_Extended THEN Step:=20; END_IF;
+            20: A_Extend:=TRUE B_Retract:=TRUE; IF A_Extended AND B_Retracted THEN Step:=21; END_IF;
+            SubCounter1:=SubCounter1+1; Step:=15;
+        ELSE SubCounter1:=0; Step:=16; END_CASE;
+    22: M2:=FALSE; Step:=23;
+    23: Timer_2s(IN:=TRUE, PT:=T#2S);
+    IF Timer_2s.Q THEN Timer_2s(IN:=FALSE); Step:=24; END_IF;
+    24: M3:=TRUE; Step:=25;
+    25: CASE SubCounter1 OF
+        0:
+            25: B_Extend:=TRUE; IF B_Extended THEN Step:=26; END_IF;
+            26: Timer_1s(IN:=TRUE, PT:=T#1S);
+            IF Timer_1s.Q THEN Timer_1s(IN:=FALSE); Step:=27; END_IF;
+            27: A_Extend:=TRUE B_Retract:=TRUE; IF A_Extended AND B_Retracted THEN Step:=28; END_IF;
+            28: A_Retract:=TRUE B_Extend:=TRUE; IF A_Retracted AND B_Extended THEN Step:=29; END_IF;
+            29: Timer_1s(IN:=TRUE, PT:=T#1S);
+            IF Timer_1s.Q THEN Timer_1s(IN:=FALSE); Step:=30; END_IF;
+            30: B_Retract:=TRUE; IF B_Retracted THEN Step:=31; END_IF;
+            SubCounter1:=SubCounter1+1; Step:=25;
+        1:
+            31: B_Extend:=TRUE; IF B_Extended THEN Step:=32; END_IF;
+            32: Timer_1s(IN:=TRUE, PT:=T#1S);
+            IF Timer_1s.Q THEN Timer_1s(IN:=FALSE); Step:=33; END_IF;
+            33: A_Extend:=TRUE B_Retract:=TRUE; IF A_Extended AND B_Retracted THEN Step:=34; END_IF;
+            34: A_Retract:=TRUE B_Extend:=TRUE; IF A_Retracted AND B_Extended THEN Step:=35; END_IF;
+            35: Timer_1s(IN:=TRUE, PT:=T#1S);
+            IF Timer_1s.Q THEN Timer_1s(IN:=FALSE); Step:=36; END_IF;
+            36: B_Retract:=TRUE; IF B_Retracted THEN Step:=37; END_IF;
+            SubCounter1:=SubCounter1+1; Step:=25;
+        ELSE SubCounter1:=0; Step:=26; END_CASE;
+    38: M3:=FALSE; Step:=39;
+    39: L:=FALSE; Step:=40;
+    40: Step:=0;
+    END_CASE;
+ELSE
+    Step:=0; RepeatCounter:=0; SubCounter1:=0; SubCounter2:=0; SubCounter3:=0;
+    Timer_1s(IN:=FALSE); Timer_2s(IN:=FALSE);
+    L:=FALSE; M1:=FALSE; M2:=FALSE; M3:=FALSE;
+    A_Extend:=FALSE; A_Retract:=FALSE; B_Extend:=FALSE; B_Retract:=FALSE;
+END_IF
