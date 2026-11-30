@@ -120,7 +120,8 @@ export class BridgeClient {
   command<T = unknown>(type: CommandType, payload: Record<string, unknown> = {}, timeoutMs = 20000): Promise<T> {
     const id = this.nextId++
     return new Promise<T>((resolve, reject) => {
-      if (!this.sendRaw({ type, id, ...payload })) {
+      // id last so no payload field can ever clobber the request id
+      if (!this.sendRaw({ type, ...payload, id })) {
         reject(new BridgeError('disconnected', 'not connected to bridge'))
         return
       }

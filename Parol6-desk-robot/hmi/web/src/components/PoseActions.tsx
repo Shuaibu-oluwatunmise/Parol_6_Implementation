@@ -51,7 +51,7 @@ export function PoseActions() {
 
   const goTo = (id: string, name: string) => {
     setMenu(false)
-    void run('pose.go', { id, speed: poseSpeed / 100 }).then((r) => {
+    void run('pose.go', { pose_id: id, speed: poseSpeed / 100 }).then((r) => {
       if (r !== undefined) toast('info', `Moving to "${name}"`)
     })
   }

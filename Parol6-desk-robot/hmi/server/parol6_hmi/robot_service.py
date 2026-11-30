@@ -523,7 +523,7 @@ class RobotService:
             self._require_motion_ok()
             if self.latest is not None and not self.latest.homed:
                 raise CommandError("not_homed", "home the robot before moving to a pose")
-            pose_id = "rest" if ctype == "rest" else str(msg.get("id", ""))
+            pose_id = "rest" if ctype == "rest" else str(msg.get("pose_id", ""))
             pose = self.poses.get(pose_id)
             if not pose:
                 raise CommandError("bad_request", "unknown pose")
@@ -555,7 +555,7 @@ class RobotService:
         if ctype == "pose.update":
             angles, xyz, rpy = self._current_pose_snapshot()
             try:
-                pose = self.poses.update(str(msg.get("id", "")), angles, xyz, rpy)
+                pose = self.poses.update(str(msg.get("pose_id", "")), angles, xyz, rpy)
             except KeyError as exc:
                 raise CommandError("bad_request", "unknown pose") from exc
             self.log.info("poses", f"updated pose '{pose['name']}' to the current position")
@@ -563,7 +563,7 @@ class RobotService:
             return {"pose": pose}
         if ctype == "pose.rename":
             try:
-                pose = self.poses.rename(str(msg.get("id", "")), str(msg.get("name", "")))
+                pose = self.poses.rename(str(msg.get("pose_id", "")), str(msg.get("name", "")))
             except KeyError as exc:
                 raise CommandError("bad_request", "unknown pose") from exc
             except PermissionError as exc:
@@ -576,8 +576,8 @@ class RobotService:
             return {"pose": pose}
         if ctype == "pose.delete":
             try:
-                name = (self.poses.get(str(msg.get("id", ""))) or {}).get("name", "?")
-                self.poses.delete(str(msg.get("id", "")))
+                name = (self.poses.get(str(msg.get("pose_id", ""))) or {}).get("name", "?")
+                self.poses.delete(str(msg.get("pose_id", "")))
             except KeyError as exc:
                 raise CommandError("bad_request", "unknown pose") from exc
             except PermissionError as exc:

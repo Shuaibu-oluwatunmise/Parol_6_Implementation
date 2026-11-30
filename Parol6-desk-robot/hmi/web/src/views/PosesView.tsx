@@ -46,7 +46,7 @@ export function PosesView() {
     if (!selected) return
     setRenameError(null)
     try {
-      await bridge.command('pose.rename', { id: selected.id, name })
+      await bridge.command('pose.rename', { pose_id: selected.id, name })
       setRenaming(false)
     } catch (e) {
       setRenameError((e as BridgeError).message)
@@ -120,7 +120,7 @@ export function PosesView() {
                 <button
                   className="btn primary"
                   disabled={!canMove || state?.move?.phase === 'planning' || state?.move?.phase === 'executing'}
-                  onClick={() => void run('pose.go', { id: selected.id, speed: speed / 100 })}
+                  onClick={() => void run('pose.go', { pose_id: selected.id, speed: speed / 100 })}
                 >
                   Go to pose
                 </button>
@@ -162,7 +162,7 @@ export function PosesView() {
           onCancel={() => setDeleting(false)}
           onConfirm={() => {
             setDeleting(false)
-            void run('pose.delete', { id: selected.id }).then((r) => r !== undefined && toast('info', `Deleted "${selected.name}"`))
+            void run('pose.delete', { pose_id: selected.id }).then((r) => r !== undefined && toast('info', `Deleted "${selected.name}"`))
           }}
         />
       )}
@@ -174,7 +174,7 @@ export function PosesView() {
           onCancel={() => setUpdating(false)}
           onConfirm={() => {
             setUpdating(false)
-            void run('pose.update', { id: selected.id }).then((r) => r !== undefined && toast('info', `Updated "${selected.name}"`))
+            void run('pose.update', { pose_id: selected.id }).then((r) => r !== undefined && toast('info', `Updated "${selected.name}"`))
           }}
         />
       )}
